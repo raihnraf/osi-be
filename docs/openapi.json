@@ -1,0 +1,414 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Employee Management API",
+    "version": "1.0.0",
+    "description": "Laravel 11 API for employee management with Sanctum authentication, employee listing, CRUD, and CSV export."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8000"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Token"
+      }
+    },
+    "schemas": {
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string" }
+        },
+        "example": {
+          "email": "admin@example.com",
+          "password": "password"
+        }
+      },
+      "Department": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "code": { "type": "string" },
+          "name": { "type": "string" }
+        },
+        "example": {
+          "id": "4eb7ba30-df43-43d8-ac91-e7832800fc89",
+          "code": "IT",
+          "name": "Information Technology"
+        }
+      },
+      "Employee": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "employee_code": { "type": "string" },
+          "first_name": { "type": "string" },
+          "last_name": { "type": "string" },
+          "full_name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "phone": { "type": ["string", "null"] },
+          "position": { "type": "string" },
+          "is_active": { "type": "boolean" },
+          "department": { "$ref": "#/components/schemas/Department" },
+          "created_at": { "type": ["string", "null"], "format": "date-time" },
+          "updated_at": { "type": ["string", "null"], "format": "date-time" }
+        },
+        "example": {
+          "id": "590f2b5f-659d-4602-a85c-b43c81ac3651",
+          "employee_code": "EMP-99999",
+          "first_name": "Alicia",
+          "last_name": "Stone",
+          "full_name": "Alicia Stone",
+          "email": "alicia@example.com",
+          "phone": "081234567890",
+          "position": "Backend Engineer",
+          "is_active": true,
+          "department": {
+            "id": "4eb7ba30-df43-43d8-ac91-e7832800fc89",
+            "code": "IT",
+            "name": "Information Technology"
+          },
+          "created_at": "2026-06-30T07:00:00.000000Z",
+          "updated_at": "2026-06-30T07:00:00.000000Z"
+        }
+      },
+      "EmployeeUpsertRequest": {
+        "type": "object",
+        "required": ["employee_code", "first_name", "last_name", "email", "department_id", "position"],
+        "properties": {
+          "employee_code": { "type": "string" },
+          "first_name": { "type": "string" },
+          "last_name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "phone": { "type": ["string", "null"] },
+          "department_id": { "type": "string", "format": "uuid" },
+          "position": { "type": "string" },
+          "is_active": { "type": "boolean", "default": true }
+        },
+        "example": {
+          "employee_code": "EMP-90001",
+          "first_name": "Ayu",
+          "last_name": "Pratama",
+          "email": "ayu.pratama@example.com",
+          "phone": "081234567890",
+          "department_id": "4eb7ba30-df43-43d8-ac91-e7832800fc89",
+          "position": "Backend Engineer",
+          "is_active": true
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string" },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "example": {
+          "message": "The email field is required.",
+          "errors": {
+            "email": ["The email field is required."]
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/login": {
+      "post": {
+        "summary": "Authenticate a user",
+        "description": "Validates user credentials and returns a Sanctum personal access token for subsequent authenticated API requests.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login successful",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Login successful",
+                  "data": {
+                    "token": "1|example_token_value",
+                    "token_type": "Bearer",
+                    "user": {
+                      "id": "3f0b4d43-3d22-4a8f-9d9a-8eec4ea2cc0e",
+                      "name": "HR Admin",
+                      "email": "admin@example.com"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid credentials or validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me": {
+      "get": {
+        "summary": "Get the authenticated user",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Authenticated user fetched successfully"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/api/logout": {
+      "post": {
+        "summary": "Revoke the current token",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Logout successful"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/api/employees": {
+      "get": {
+        "summary": "List employees",
+        "description": "Returns a paginated employee list with optional search, department filter, active-status filter, and allowlisted sorting.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "department_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "is_active", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "per_page", "in": "query", "schema": { "type": "integer", "default": 15 } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["employee_code", "first_name", "email", "created_at"] } },
+          { "name": "direction", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employees fetched successfully",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Employees fetched successfully",
+                  "data": [
+                    {
+                      "id": "590f2b5f-659d-4602-a85c-b43c81ac3651",
+                      "employee_code": "EMP-99999",
+                      "first_name": "Alicia",
+                      "last_name": "Stone",
+                      "full_name": "Alicia Stone",
+                      "email": "alicia@example.com",
+                      "phone": "081234567890",
+                      "position": "Backend Engineer",
+                      "is_active": true,
+                      "department": {
+                        "id": "4eb7ba30-df43-43d8-ac91-e7832800fc89",
+                        "code": "IT",
+                        "name": "Information Technology"
+                      },
+                      "created_at": "2026-06-30T07:00:00.000000Z",
+                      "updated_at": "2026-06-30T07:00:00.000000Z"
+                    }
+                  ],
+                  "links": {},
+                  "meta": {}
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an employee",
+        "description": "Creates a new employee record and records the authenticated user in both `created_by` and `updated_by`.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/EmployeeUpsertRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Employee created successfully",
+            "content": {
+              "application/json": {
+                "example": {
+                  "message": "Employee created successfully",
+                  "data": {
+                    "id": "590f2b5f-659d-4602-a85c-b43c81ac3651",
+                    "employee_code": "EMP-90001",
+                    "first_name": "Ayu",
+                    "last_name": "Pratama",
+                    "full_name": "Ayu Pratama",
+                    "email": "ayu.pratama@example.com",
+                    "phone": "081234567890",
+                    "position": "Backend Engineer",
+                    "is_active": true,
+                    "department": {
+                      "id": "4eb7ba30-df43-43d8-ac91-e7832800fc89",
+                      "code": "IT",
+                      "name": "Information Technology"
+                    },
+                    "created_at": "2026-06-30T07:00:00.000000Z",
+                    "updated_at": "2026-06-30T07:00:00.000000Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/employees/export": {
+      "get": {
+        "summary": "Export employees as CSV",
+        "description": "Streams a CSV file using the same filter logic as the listing endpoint and writes rows in chunks to keep memory usage bounded.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "department_id", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "is_active", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV download"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          }
+        }
+      }
+    },
+    "/api/employees/{employee}": {
+      "get": {
+        "summary": "Get a single employee",
+        "description": "Fetches a single employee by UUID.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "employee",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee fetched successfully"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "put": {
+        "summary": "Update an employee",
+        "description": "Updates an existing employee record and refreshes the `updated_by` audit field.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "employee",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/EmployeeUpsertRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Employee updated successfully"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Soft delete an employee",
+        "description": "Soft deletes an employee record so it is excluded from normal queries without being permanently removed.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "employee",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee deleted successfully"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    }
+  }
+}

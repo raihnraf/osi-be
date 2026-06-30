@@ -1,0 +1,8 @@
+parameters:
+    level: 5
+    paths:
+        - app
+        - bootstrap
+        - routes
+        - tests
+    tmpDir: storage/framework/cache/phpstan
