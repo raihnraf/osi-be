@@ -16,12 +16,13 @@ class DepartmentPolicy
 
     public function viewAny(User $user): bool
     {
-        return $user->isHr();
+        // Viewers can read departments (e.g. to display department name alongside employees)
+        return $user->canViewEmployees();
     }
 
     public function view(User $user, Department $department): bool
     {
-        return $user->isHr();
+        return $user->canViewEmployees();
     }
 
     public function create(User $user): bool

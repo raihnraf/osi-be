@@ -29,3 +29,5 @@ yarn-error.log
 /requirement.md
 /BACKEND_IMPLEMENTATION_PLAN.md
 /example_roadmap.md
+/.php_ext/
+/database/*.sqlite

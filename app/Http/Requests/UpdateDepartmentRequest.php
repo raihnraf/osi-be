@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Models\Department;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +17,8 @@ class UpdateDepartmentRequest extends FormRequest
 
     public function rules(): array
     {
-        $departmentId = $this->route('department')?->id ?? $this->route('department');
+        $department = $this->route('department');
+        $departmentId = $department instanceof Department ? $department->id : $department;
 
         return [
             'code' => ['required', 'string', 'max:50', Rule::unique('departments', 'code')->ignore($departmentId)],

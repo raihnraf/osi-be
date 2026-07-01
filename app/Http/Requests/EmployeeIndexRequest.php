@@ -41,7 +41,7 @@ class EmployeeIndexRequest extends FormRequest
             'search' => $search !== '' ? $search : null,
             'department_id' => $this->input('department_id'),
             'is_active' => $this->has('is_active') ? $this->boolean('is_active') : null,
-            'per_page' => min((int) $this->input('per_page', 15), 100),
+            'per_page' => (int) $this->input('per_page', 15),
             'sort' => $this->input('sort', 'created_at'),
             'direction' => $this->input('direction', 'desc'),
         ];

@@ -13,9 +13,9 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         User::query()->updateOrCreate([
-            'email' => 'admin@example.com',
+            'email' => 'admin@ptouji.co.id',
         ], [
-            'name' => 'HR Admin',
+            'name' => 'Budi Santoso',
             'role' => User::ROLE_ADMIN,
             'password' => 'password',
             'email_verified_at' => now(),

@@ -21,11 +21,20 @@ class LoginUserAction
         }
 
         $tokenName = $userAgent !== '' ? substr($userAgent, 0, 80) : 'employee-management-api';
-        $token = $user->createToken($tokenName)->plainTextToken;
+        $expiresAt = now()->addMinutes((int) config('sanctum.expiration', 480));
+
+        // Opportunistically clean up expired tokens for the current user.
+        $user->tokens()
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<=', now())
+            ->delete();
+
+        $token = $user->createToken($tokenName, ['*'], $expiresAt)->plainTextToken;
 
         return [
             'token' => $token,
             'token_type' => 'Bearer',
+            'expires_at' => $expiresAt->toISOString(),
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,

@@ -44,14 +44,16 @@ it('returns an empty department list when no departments exist', function (): vo
         ->assertJsonCount(0, 'data');
 });
 
-it('forbids viewer users from listing departments', function (): void {
+it('allows viewer users to list departments', function (): void {
     $user = User::factory()->viewer()->create();
+    Department::factory()->create(['code' => 'HRD', 'name' => 'Human Resources']);
 
     Sanctum::actingAs($user);
 
     $this->getJson('/api/departments')
-        ->assertForbidden()
-        ->assertJsonPath('message', 'This action is unauthorized.');
+        ->assertOk()
+        ->assertJsonPath('message', 'Departments fetched successfully')
+        ->assertJsonCount(1, 'data');
 });
 
 it('shows a single department for authenticated users', function (): void {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Laravel\Sanctum\PersonalAccessToken;
 
 it('logs in with valid credentials', function (): void {
     $user = User::factory()->create([
@@ -9,10 +10,12 @@ it('logs in with valid credentials', function (): void {
         'password' => 'password',
     ]);
 
-    $response = $this->postJson('/api/login', [
-        'email' => $user->email,
-        'password' => 'password',
-    ]);
+    $response = $this
+        ->withServerVariables(['REMOTE_ADDR' => '10.10.0.10'])
+        ->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
 
     $response
         ->assertOk()
@@ -21,10 +24,13 @@ it('logs in with valid credentials', function (): void {
             'data' => [
                 'token',
                 'token_type',
+                'expires_at',
                 'user' => ['id', 'name', 'email', 'role'],
             ],
         ])
         ->assertJsonPath('data.user.role', 'hr');
+
+    expect(PersonalAccessToken::query()->where('tokenable_id', $user->id)->first()?->expires_at)->not->toBeNull();
 });
 
 it('returns the authenticated user profile including role', function (): void {
@@ -72,16 +78,20 @@ it('rate limits login requests after 6 attempts', function (): void {
     ]);
 
     for ($i = 0; $i < 6; $i++) {
-        $this->postJson('/api/login', [
-            'email' => 'login-rate-limit@example.com',
-            'password' => 'password',
-        ])->assertOk();
+        $this
+            ->withServerVariables(['REMOTE_ADDR' => '10.10.0.20'])
+            ->postJson('/api/login', [
+                'email' => 'login-rate-limit@example.com',
+                'password' => 'password',
+            ])->assertOk();
     }
 
-    $this->postJson('/api/login', [
-        'email' => 'login-rate-limit@example.com',
-        'password' => 'password',
-    ])->assertStatus(429);
+    $this
+        ->withServerVariables(['REMOTE_ADDR' => '10.10.0.20'])
+        ->postJson('/api/login', [
+            'email' => 'login-rate-limit@example.com',
+            'password' => 'password',
+        ])->assertStatus(429);
 });
 
 it('returns a validation error payload for invalid credentials', function (): void {
@@ -90,11 +100,23 @@ it('returns a validation error payload for invalid credentials', function (): vo
         'password' => 'password',
     ]);
 
-    $this->postJson('/api/login', [
-        'email' => 'hr@example.com',
-        'password' => 'wrong-password',
-    ])
+    $this
+        ->withServerVariables(['REMOTE_ADDR' => '10.10.0.30'])
+        ->postJson('/api/login', [
+            'email' => 'hr@example.com',
+            'password' => 'wrong-password',
+        ])
         ->assertStatus(422)
         ->assertJsonPath('message', 'The provided credentials are incorrect.')
         ->assertJsonPath('errors.email.0', 'The provided credentials are incorrect.');
+});
+
+it('rejects expired api tokens', function (): void {
+    $user = User::factory()->create();
+    $token = $user->createToken('expired-token', ['*'], now()->subMinute())->plainTextToken;
+
+    $this->withHeader('Authorization', 'Bearer '.$token)
+        ->getJson('/api/me')
+        ->assertUnauthorized()
+        ->assertJsonPath('message', 'Unauthenticated.');
 });

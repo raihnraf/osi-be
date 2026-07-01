@@ -59,6 +59,34 @@ it('filters employees by the search term', function (): void {
         ->assertJsonPath('data.0.employee_code', 'EMP-99999');
 });
 
+it('filters employees by full name search', function (): void {
+    $user = User::factory()->create();
+    $department = Department::factory()->create();
+
+    Employee::factory()->create([
+        'employee_code' => 'EMP-22222',
+        'first_name' => 'Alicia',
+        'last_name' => 'Stone',
+        'email' => 'alicia.stone@example.com',
+        'department_id' => $department->id,
+    ]);
+
+    Employee::factory()->create([
+        'employee_code' => 'EMP-33333',
+        'first_name' => 'Alicia',
+        'last_name' => 'Hart',
+        'email' => 'alicia.hart@example.com',
+        'department_id' => $department->id,
+    ]);
+
+    Sanctum::actingAs($user);
+
+    $this->getJson('/api/employees?search=Alicia%20Stone')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.employee_code', 'EMP-22222');
+});
+
 it('allows viewer users to list employees', function (): void {
     $user = User::factory()->viewer()->create();
     $department = Department::factory()->create();

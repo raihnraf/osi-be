@@ -6,6 +6,7 @@ namespace App\Actions\Employee;
 
 use App\Http\Requests\EmployeeIndexRequest;
 use App\Models\Employee;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -16,15 +17,24 @@ class ListEmployeesAction
         $query = Employee::query()->with('department');
 
         if ($search = $filters['search'] ?? null) {
-            $query->where(function (Builder $builder) use ($search): void {
-                $like = "%{$search}%";
+            /** @var Connection $connection */
+            $connection = $query->getConnection();
+
+            $fullNameSearchSql = $connection->getDriverName() === 'sqlite'
+                ? "LOWER(employees.first_name || ' ' || employees.last_name) LIKE ?"
+                : "LOWER(CONCAT(employees.first_name, ' ', employees.last_name)) LIKE ?";
+
+            $query->where(function (Builder $builder) use ($search, $fullNameSearchSql): void {
+                $lower = mb_strtolower($search);
+                $like = "%{$lower}%";
 
                 $builder
-                    ->where('employees.employee_code', 'like', $like)
-                    ->orWhere('employees.first_name', 'like', $like)
-                    ->orWhere('employees.last_name', 'like', $like)
-                    ->orWhere('employees.email', 'like', $like)
-                    ->orWhere('employees.position', 'like', $like);
+                    ->whereRaw('LOWER(employees.employee_code) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(employees.first_name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(employees.last_name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(employees.email) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(employees.position) LIKE ?', [$like])
+                    ->orWhereRaw($fullNameSearchSql, [$like]);
             });
         }
 

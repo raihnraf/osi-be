@@ -27,7 +27,7 @@
           "password": { "type": "string" }
         },
         "example": {
-          "email": "admin@example.com",
+          "email": "admin@ptouji.co.id",
           "password": "password"
         }
       },
@@ -128,7 +128,7 @@
     "/api/login": {
       "post": {
         "summary": "Authenticate a user",
-        "description": "Validates user credentials and returns a Sanctum personal access token for subsequent authenticated API requests.",
+        "description": "Validates user credentials and returns a finite-lifetime Sanctum personal access token for subsequent authenticated API requests.",
         "requestBody": {
           "required": true,
           "content": {
@@ -147,10 +147,12 @@
                   "data": {
                     "token": "1|example_token_value",
                     "token_type": "Bearer",
+                    "expires_at": "2026-07-01T16:00:00.000000Z",
                     "user": {
                       "id": "3f0b4d43-3d22-4a8f-9d9a-8eec4ea2cc0e",
-                      "name": "HR Admin",
-                      "email": "admin@example.com"
+                        "name": "Budi Santoso",
+                        "email": "admin@ptouji.co.id",
+                        "role": "admin"
                     }
                   }
                 }

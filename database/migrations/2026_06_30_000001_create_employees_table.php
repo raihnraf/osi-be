@@ -18,14 +18,13 @@ return new class extends Migration
             $table->string('email')->unique();
             $table->string('phone')->nullable();
             $table->foreignUuid('department_id')->constrained()->cascadeOnUpdate()->restrictOnDelete();
-            $table->string('position')->index();
+            $table->string('position');
             $table->boolean('is_active')->default(true)->index();
             $table->foreignUuid('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignUuid('updated_by')->nullable()->constrained('users')->nullOnDelete();
             $table->softDeletes();
             $table->timestamps();
 
-            $table->index('department_id');
             $table->index(['department_id', 'is_active']);
         });
     }

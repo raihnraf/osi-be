@@ -14,6 +14,10 @@
       "value": ""
     },
     {
+      "key": "token_expires_at",
+      "value": ""
+    },
+    {
       "key": "employee_id",
       "value": ""
     },
@@ -28,6 +32,19 @@
       "item": [
         {
           "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('token', json.data.token);",
+                  "pm.collectionVariables.set('token_expires_at', json.data.expires_at || '');"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -38,7 +55,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"password\"\n}"
+              "raw": "{\n  \"email\": \"admin@ptouji.co.id\",\n  \"password\": \"password\"\n}"
             },
             "url": "{{base_url}}/api/login"
           }

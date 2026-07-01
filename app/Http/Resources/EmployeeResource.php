@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Models\Department;
+use App\Models\Employee;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** @mixin Employee */
 class EmployeeResource extends JsonResource
 {
     public function toArray(Request $request): array
@@ -21,11 +24,19 @@ class EmployeeResource extends JsonResource
             'phone' => $this->phone,
             'position' => $this->position,
             'is_active' => $this->is_active,
-            'department' => $this->whenLoaded('department', fn (): array => [
-                'id' => $this->department?->id,
-                'code' => $this->department?->code,
-                'name' => $this->department?->name,
-            ]),
+            'department' => $this->whenLoaded('department', function (): ?array {
+                $department = $this->resource->department;
+
+                if (! $department instanceof Department) {
+                    return null;
+                }
+
+                return [
+                    'id' => $department->id,
+                    'code' => $department->code,
+                    'name' => $department->name,
+                ];
+            }),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

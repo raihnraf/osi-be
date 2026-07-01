@@ -1,8 +1,10 @@
 <?php
 
+use App\Actions\Employee\UpsertEmployeeAction;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Laravel\Sanctum\Sanctum;
 
 it('creates an employee', function (): void {
@@ -201,4 +203,42 @@ it('forbids viewer users from creating an employee', function (): void {
     ])
         ->assertForbidden()
         ->assertJsonPath('message', 'This action is unauthorized.');
+});
+
+it('returns conflict when a duplicate employee write slips past validation', function (): void {
+    $user = User::factory()->create();
+    $department = Department::factory()->create();
+
+    Sanctum::actingAs($user);
+
+    $pdoException = new PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'EMP-70001' for key 'employees_employee_code_unique'");
+    $pdoException->errorInfo = [
+        '23000',
+        1062,
+        "Duplicate entry 'EMP-70001' for key 'employees_employee_code_unique'",
+    ];
+
+    $exception = new UniqueConstraintViolationException(
+        'mysql',
+        'insert into `employees` (`employee_code`) values (?)',
+        ['EMP-70001'],
+        $pdoException,
+    );
+
+    $mock = mock(UpsertEmployeeAction::class);
+    $mock->shouldReceive('store')->once()->andThrow($exception);
+    $this->app->instance(UpsertEmployeeAction::class, $mock);
+
+    $this->postJson('/api/employees', [
+        'employee_code' => 'EMP-70001',
+        'first_name' => 'Rina',
+        'last_name' => 'Putri',
+        'email' => 'rina.putri@example.com',
+        'phone' => '08123456789',
+        'department_id' => $department->id,
+        'position' => 'HR Specialist',
+        'is_active' => true,
+    ])
+        ->assertStatus(409)
+        ->assertJsonPath('message', 'A record with the same unique value already exists.');
 });

@@ -12,7 +12,7 @@ class EmployeeSeeder extends Seeder
     public function run(): void
     {
         $departmentIds = Department::query()->pluck('id')->all();
-        $admin = User::query()->where('email', 'admin@example.com')->first();
+        $admin = User::query()->where('email', 'admin@ptouji.co.id')->first();
 
         if ($departmentIds === []) {
             return;
