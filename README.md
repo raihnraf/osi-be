@@ -2,6 +2,29 @@
 
 Laravel 11 API backend for a simple Employee Management System.
 
+## Reviewer Quick Start
+
+### Local-first path
+
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+composer quality
+```
+
+Use this path when local PHP already has the required extensions, especially `pdo_sqlite`.
+
+### Docker path
+
+```bash
+docker compose up -d --build
+docker compose exec app php artisan migrate:fresh --seed
+docker compose exec app composer quality
+```
+
+Use this path when you want a reproducible MySQL-backed runtime or your local PHP build is missing `pdo_sqlite`.
+
 ## Features
 
 - Laravel Sanctum authentication
@@ -12,17 +35,57 @@ Laravel 11 API backend for a simple Employee Management System.
 - Normalized `departments` master data
 - Audit fields via `created_by` and `updated_by`
 - Soft deletes for employees
-- OpenAPI contract via `openapi.yaml`
+- OpenAPI contract via `docs/openapi.json`
 - Policy-based authorization hooks for employees and departments
 - Simple RBAC roles: `admin`, `hr`, `viewer`
+- Expiring Sanctum tokens with explicit `expires_at` in login responses
 - Pest feature tests
+
+## Implementation Notes
+
+This project keeps the requirement scope small while still aiming for maintainability, predictable API behavior, and reviewer ergonomics.
+
+### 1. Action/Service Layer Pattern
+To prevent controllers from becoming bloated with business and database logic:
+- Controllers only handle HTTP concerns (request validation, resource formatting, status codes).
+- Business operations and query logic are decoupled into dedicated Action classes (e.g., `ListEmployeesAction`, `ExportEmployeesCsvAction`, `UpsertEmployeeAction`).
+- Allows shared query logic between standard pagination listing and CSV export, keeping behavior dry and consistent.
+
+### 2. High-Performance, Memory-Safe CSV Streaming
+The CSV export endpoint is designed to avoid unnecessary memory spikes:
+- Bypasses Eloquent model hydration entirely by using `toBase()` to get raw database objects.
+- Streams the output directly using Symfony's `StreamedResponse`.
+- Leverages Database Cursor Generators with `lazy()` to load database cursor results sequentially in small chunks, rather than loading the entire table into PHP memory.
+- Performs database-level joins for department details rather than lazy-loading relations or running N+1 queries.
+
+### 3. Schema Design & Query Performance
+- **3NF Normalization**: Clean master-detail relation between `employees` and `departments`.
+- **UUID Identifiers**: Uses UUIDv4 globally to prevent sequential primary key leakage and enumeration attacks.
+- **Advanced Indexing**: Custom database indexes are set on exact-match filters (`is_active`), search queries (`first_name`, `last_name`), and a composite index on `['department_id', 'is_active']` to optimize combined filters.
+- **Auditability**: Explicit tracking of data changes through `created_by` and `updated_by` columns linked to users.
+
+### 4. Exception Mapping
+A central error handler is configured in `bootstrap/app.php` to capture exceptions:
+- **Graceful API Mappings**: Catches authentication, authorization, validation, and route-model binding errors, returning predictable JSON responses with appropriate HTTP status codes.
+- **Conflict Handling**: Database-level unique key races are translated into `409 Conflict` instead of leaking through as generic `500` errors.
+- **Database Leak Mitigation**: In production (`APP_DEBUG=false`), raw SQL `QueryException` errors are intercepted and replaced with standard messages, keeping internal details secure from clients.
+
+### 5. Policy-Based RBAC
+- Role permissions (`admin`, `hr`, `viewer`) are enforced using Laravel Policies (`EmployeePolicy`, `DepartmentPolicy`) mapped to controller authorization hooks (`authorizeResource`), keeping routing definitions clean.
+
+## Setup Strategy
+
+- Local development and CI should work without Docker.
+- Automated tests use in-memory SQLite via `phpunit.xml`, so `php artisan test` works from a normal checkout when `pdo_sqlite` is enabled.
+- Docker is included as an optional reviewer convenience for running the app with MySQL.
 
 ## Tech Stack
 
-- PHP 8.2+
+- PHP 8.4+
 - Laravel 11
 - Laravel Sanctum
-- MySQL 8+
+- MySQL 8+ for runtime parity
+- SQLite in-memory for automated tests
 - Pest
 
 ## API Endpoints
@@ -52,7 +115,56 @@ Laravel 11 API backend for a simple Employee Management System.
 
 ## API Contract
 
-- OpenAPI spec: `openapi.yaml`
+- OpenAPI spec: `docs/openapi.json`
+
+## Submission Notes
+
+- The primary reviewer path is local-first: `composer install`, `php artisan key:generate`, `composer quality`.
+- Docker is included as an optional convenience path, not as a hard requirement.
+- A final packaging checklist is included in `docs/submission-checklist.md`.
+
+## Docker Setup
+
+Optional. Recommended when you want a reproducible app runtime with MySQL and no local PHP/MySQL setup.
+
+### 1. Start the containers
+
+```bash
+docker compose up -d --build
+```
+
+This starts:
+
+- Laravel API at `http://127.0.0.1:8000`
+- MySQL 8 inside the Docker Compose network
+- an additional `employee_management_test` database for automated tests
+
+### 2. Run migrations and seed demo data
+
+```bash
+docker compose exec app php artisan migrate:fresh --seed
+```
+
+This seeds:
+
+- default departments
+- 50 sample employees
+- default admin user
+
+Default login:
+
+- Email: `admin@ptouji.co.id`
+- Password: `password`
+- Role: `admin`
+- Token TTL: `8 hours`
+
+### 3. Run verification commands
+
+```bash
+docker compose exec app composer test
+docker compose exec app composer lint
+docker compose exec app composer analyse
+```
 
 ## Local Setup
 
@@ -101,7 +213,7 @@ mysql -u root -p -e "CREATE DATABASE employee_management CHARACTER SET utf8mb4 C
 ### 5. Run migrations and seeders
 
 ```bash
-php artisan migrate --seed
+php artisan migrate:fresh --seed
 ```
 
 This seeds:
@@ -112,9 +224,23 @@ This seeds:
 
 Default login:
 
-- Email: `admin@example.com`
+- Email: `admin@ptouji.co.id`
 - Password: `password`
 - Role: `admin`
+- Token TTL: `8 hours`
+
+### 6. Run local verification
+
+```bash
+composer test
+composer lint
+composer analyse
+```
+
+Notes:
+
+- `composer test` uses in-memory SQLite, so it does not require Docker or a local MySQL server.
+- The application itself still targets MySQL for normal runtime usage.
 
 ## Roles
 
@@ -142,7 +268,7 @@ http://127.0.0.1:8000
 curl -X POST http://127.0.0.1:8000/api/login \
   -H "Content-Type: application/json" \
   -d '{
-    "email": "admin@example.com",
+    "email": "admin@ptouji.co.id",
     "password": "password"
   }'
 ```
@@ -155,10 +281,12 @@ Example response:
   "data": {
     "token": "1|example_token_value",
     "token_type": "Bearer",
+    "expires_at": "2026-07-01T16:00:00.000000Z",
     "user": {
       "id": "3f0b4d43-3d22-4a8f-9d9a-8eec4ea2cc0e",
-      "name": "HR Admin",
-      "email": "admin@example.com"
+      "name": "Budi Santoso",
+      "email": "admin@ptouji.co.id",
+      "role": "admin"
     }
   }
 }
@@ -196,8 +324,17 @@ Example response:
       "updated_at": "2026-06-30T07:00:00.000000Z"
     }
   ],
-  "links": {},
-  "meta": {}
+  "links": {
+    "first": "http://127.0.0.1:8000/api/employees?page=1",
+    "last": "http://127.0.0.1:8000/api/employees?page=5",
+    "prev": null,
+    "next": "http://127.0.0.1:8000/api/employees?page=2"
+  },
+  "meta": {
+    "current_page": 1,
+    "per_page": 10,
+    "total": 50
+  }
 }
 ```
 
@@ -231,39 +368,36 @@ curl "http://127.0.0.1:8000/api/employees/export?is_active=1" \
 
 The project includes Pest feature tests.
 
-### Test environment
+### Recommended path
 
-Tests read from `.env.testing`.
-
-Default testing config expects MySQL to be available on port `3308`:
-
-```env
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3308
-DB_DATABASE=employee_management_test
-DB_USERNAME=app
-DB_PASSWORD=app
-```
-
-### Example test database with Docker
+Run the default test suite directly from the host:
 
 ```bash
-docker run -d --name employee-management-test-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=employee_management_test -p 3308:3306 mysql:8.0
-docker exec employee-management-test-mysql mysql -uroot -proot -e "CREATE USER IF NOT EXISTS 'app'@'%' IDENTIFIED BY 'app'; GRANT ALL PRIVILEGES ON employee_management_test.* TO 'app'@'%'; FLUSH PRIVILEGES;"
+composer test
 ```
 
-### Run the test suite
+This path is intentionally Docker-optional and uses in-memory SQLite for fast feedback.
+
+If your local PHP build does not include `pdo_sqlite`, use the Docker path instead.
+
+### Runtime parity note
+
+The running application targets MySQL, but the automated test suite is intentionally SQLite-backed. This repo does not ship a separate MySQL test profile; `php artisan test` and `composer test` use the SQLite settings defined in `phpunit.xml`.
+
+If you want runtime parity with the deployed app behavior, use Docker to run the application itself on MySQL:
 
 ```bash
-php artisan migrate:fresh --seed --env=testing
-php artisan test
+docker compose up -d --build
+docker compose exec app php artisan migrate:fresh --seed
+docker compose exec app composer quality
 ```
+
+An optional `.env.testing.example` file is included as a starting point if you want to create a separate MySQL-backed test setup for your own local experiments.
 
 ### Run code style checks
 
 ```bash
-./vendor/bin/pint --test
+composer lint
 ```
 
 ### Run static analysis
@@ -312,16 +446,19 @@ Machine-readable API docs are included in `docs/`:
 
 ```bash
 php artisan route:list
-php artisan migrate
+php artisan migrate:fresh --seed
 php artisan db:seed
-php artisan test
-./vendor/bin/pest
+composer test
+composer lint
+composer analyse
+composer quality
 ```
 
 ## Notes
 
 - Employee records use soft deletes.
 - All employee endpoints require `Authorization: Bearer <token>`.
+- Login tokens expire after `8 hours` by default. Override via `SANCTUM_TOKEN_EXPIRATION` in minutes.
 - The API uses UUIDs instead of auto-increment IDs.
 - Query sorting is allowlisted to reduce injection risk.
 - Validation failures return standard Laravel `422` JSON responses.
